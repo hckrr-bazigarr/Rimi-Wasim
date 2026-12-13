@@ -1,0 +1,1896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rimi~ - Starry Sky &amp; Blossom Reveal</title>
+  <style>
+    /* Self-contained styles with zero external CDN or webfont dependencies */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      min-height: 100dvh;
+      overflow: hidden;
+      background-color: #060918;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* Full-screen night sky and animation canvas */
+    #skyCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* Opening music gate overlay shown first so user tap starts ./music.mp3 cleanly */
+    #musicGateOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at 50% 42%, rgba(22, 34, 78, 0.9) 0%, rgba(6, 9, 24, 0.97) 78%);
+      opacity: 1;
+      transition: opacity 0.4s ease;
+    }
+
+    #musicGateOverlay.dismissed {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .music-gate-card {
+      width: 100%;
+      max-width: 360px;
+      padding: 26px 22px;
+      border-radius: 18px;
+      text-align: center;
+      background: rgba(13, 19, 38, 0.96);
+      border: 1px solid rgba(255, 216, 140, 0.28);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 28px rgba(255, 198, 138, 0.14);
+      color: #f8fafc;
+    }
+
+    .music-gate-tag {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #ffd88c;
+      margin-bottom: 10px;
+    }
+
+    .music-gate-title {
+      font-family: "Snell Roundhand", "Brush Script MT", "Apple Chancery", "Segoe Script", cursive;
+      font-style: italic;
+      font-size: 36px;
+      line-height: 1.15;
+      color: #fff5dc;
+      text-shadow: 0 0 18px rgba(255, 204, 140, 0.72);
+      margin-bottom: 18px;
+    }
+
+    #playMusicEnterBtn {
+      width: 100%;
+      padding: 12px 20px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 224, 150, 0.65);
+      background: linear-gradient(135deg, #2b3f82 0%, #583576 100%);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), 0 0 18px rgba(255, 214, 140, 0.35);
+      transition: transform 0.18s ease, filter 0.2s ease;
+    }
+
+    #playMusicEnterBtn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    #playMusicEnterBtn:active {
+      transform: scale(0.97);
+    }
+
+    /* Wall-clock terminal overlay (4200ms auto-transition + tap/click anywhere to skip) */
+    #terminalOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: radial-gradient(circle at 50% 42%, #121c3f 0%, #060918 78%);
+      opacity: 1;
+      transition: opacity 0.4s ease;
+      cursor: pointer;
+    }
+
+    #terminalOverlay.active {
+      display: flex;
+    }
+
+    #terminalOverlay.dismissed {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .terminal-window {
+      width: 100%;
+      max-width: 520px;
+      background: rgba(13, 19, 38, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+      overflow: hidden;
+    }
+
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .win-btn {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .win-red { background: #ff5f56; }
+    .win-yellow { background: #ffbd2e; }
+    .win-green { background: #27c93f; }
+
+    .terminal-title {
+      margin-left: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .terminal-body {
+      padding: 18px 16px 20px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13.5px;
+      line-height: 1.72;
+      color: #e2e8f0;
+    }
+
+    .prompt-label {
+      color: #38bdf8;
+      font-weight: 600;
+    }
+
+    .log-line {
+      margin-top: 6px;
+      color: #cbd5e1;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .log-line.shown {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .hero-2am-line {
+      margin-top: 10px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      opacity: 0;
+      transform: translateY(5px);
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+
+    .hero-2am-line.shown {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .status-ok {
+      color: #4ade80;
+      font-weight: 600;
+    }
+
+    .glow-cursor {
+      display: inline-block;
+      width: 8px;
+      height: 15px;
+      background: #38bdf8;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.95), 0 0 20px rgba(125, 211, 252, 0.65);
+      border-radius: 1.5px;
+      vertical-align: -2px;
+      margin-left: 3px;
+      animation: glowBlink 0.72s ease-in-out infinite;
+    }
+
+    @keyframes glowBlink {
+      0%, 100% { opacity: 1; transform: scaleY(1); }
+      50% { opacity: 0.22; transform: scaleY(0.88); }
+    }
+
+    /* Compact top-left background music toggle matching Replay button */
+    #soundToggleBtn {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 15;
+      width: 40px;
+      height: 40px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(18, 25, 52, 0.74);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    #soundToggleBtn:hover {
+      background: rgba(37, 52, 102, 0.92);
+      transform: scale(1.06);
+      border-color: rgba(255, 224, 150, 0.55);
+    }
+
+    #soundToggleBtn:active {
+      transform: scale(0.94);
+    }
+
+    /* Single top-right replay button */
+    #replayBtn {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 15;
+      width: 40px;
+      height: 40px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(18, 25, 52, 0.74);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+
+    #replayBtn:hover {
+      background: rgba(37, 52, 102, 0.92);
+      transform: scale(1.06);
+    }
+
+    #replayBtn:active {
+      transform: scale(0.94);
+    }
+
+    /* Subtle pagination dots & slide counter beneath the feathered portrait */
+    #galleryDots {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    #galleryDots.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .gallery-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      border: none;
+      padding: 0;
+      background: rgba(255, 246, 226, 0.36);
+      cursor: pointer;
+      transition: width 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .gallery-dot.active {
+      width: 18px;
+      background: #ffd88c;
+      box-shadow: 0 0 9px rgba(255, 216, 140, 0.85);
+    }
+
+    .gallery-count-badge {
+      margin-left: 4px;
+      padding: 2px 7px;
+      border-radius: 9999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #fff2d4;
+      background: rgba(18, 25, 52, 0.72);
+      border: 1px solid rgba(255, 216, 140, 0.32);
+    }
+
+    /* Gentle touch interaction hint */
+    #touchHintPill {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translate(-50%, 8px);
+      z-index: 15;
+      pointer-events: none;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.92);
+      background: rgba(17, 24, 51, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    #touchHintPill.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Opening Music Gate Overlay shown first so tapping starts ./music.mp3 reliably -->
+  <div id="musicGateOverlay" role="dialog" aria-modal="true" aria-label="Play Music and Enter">
+    <div class="music-gate-card">
+      <div class="music-gate-tag">✦ For My Sweet heart ❤️✦</div>
+      <div class="music-gate-title">Rimi~</div>
+      <button id="playMusicEnterBtn" type="button">▶ Play Music &amp; Enter</button>
+    </div>
+  </div>
+
+  <!-- Wall-clock terminal intro (4200ms auto-transition + tap/click anywhere to skip) -->
+  <div id="terminalOverlay" role="dialog" aria-label="Terminal intro">
+    <div class="terminal-window">
+      <div class="terminal-header">
+        <span class="win-btn win-red"></span>
+        <span class="win-btn win-yellow"></span>
+        <span class="win-btn win-green"></span>
+        <span class="terminal-title">Wasim㉿Rimi — Darling_rimi.sh</span>
+      </div>
+      <div class="terminal-body">
+        <div>
+          <span class="prompt-label">Wasim㉿Rimi:~$</span>
+          <span id="cmdTextSpan"></span><span class="glow-cursor"></span>
+        </div>
+        <div id="termStep1" class="log-line">Loading starry sky, clouds &amp; blossoms... <span class="status-ok">Ok</span></div>
+        <div id="termStep2" class="log-line">Preparing Rimi portrait &amp; stars... <span class="status-ok">Ready</span></div>
+        <div id="termStep3" class="hero-2am-line">My brain at 2 am for coding.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Starry Sky & Blossom Animation Canvas -->
+  <canvas id="skyCanvas"></canvas>
+
+  <!-- Compact Sound Toggle Button in Top-Left -->
+  <button id="soundToggleBtn" type="button" aria-label="Toggle background music" title="Toggle music">
+    <svg id="soundOnSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+    </svg>
+    <svg id="soundOffSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <line x1="23" y1="9" x2="17" y2="15"></line>
+      <line x1="17" y1="9" x2="23" y2="15"></line>
+    </svg>
+  </button>
+
+  <!-- Single Replay Button in Top-Right -->
+  <button id="replayBtn" type="button" aria-label="Replay animation" title="Replay">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+      <path d="M3 3v5h5"></path>
+    </svg>
+  </button>
+
+  <!-- Pagination Dots Below Portrait -->
+  <div id="galleryDots" aria-label="Photo slides"></div>
+
+  <!-- Touch Hint -->
+  <div id="touchHintPill">Swipe or tap photo to slide • Touch sky for stars ✨</div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const TARGET_NAME = 'Rimi~';
+      const ROMANTIC_MESSAGES = [
+        'I love my Darlingg~',
+        'Love u soooo much 😘',
+        'Umaaaaaaahhhhhhh myy Sonaaa 🫀😘'
+      ];
+      const DEVELOPER_CREDIT = 'Developer : BaziGarr';
+      const TERMINAL_CMD = './rimi_bouu_jaaan.sh';
+      const AUTO_SWITCH_MS = 3000;
+      const MUSIC_SRC = './music.mp3';
+
+      const PHOTO_SLIDES = [
+        {
+          src: './darling1.jpg',
+          caption: 'My favorite view in the whole sky ✨',
+          badge: '01 / 05'
+        },
+        {
+          src: './darling2.jpg',
+          caption: 'Every moment with you feels like magic ~',
+          badge: '02 / 05'
+        },
+        {
+          src: './darling3.jpg',
+          caption: 'Meri duniya, meri Jaannat ho tum 💕',
+          badge: '03 / 05'
+        },
+        {
+          src: './darling4.jpg',
+          caption: 'Tumhari muskaan hi sab kuch hai 😘',
+          badge: '04 / 05'
+        },
+        {
+          src: './darling5.jpg',
+          caption: 'Forever yours under these stars 🌙',
+          badge: '05 / 05'
+        }
+      ];
+
+      // Wall-clock timeline offsets (milliseconds since cycleStartTime)
+      const TIMELINE = {
+        terminalEndMs: 4200,
+        portraitStartMs: 4250,
+        portraitDurationMs: 1450,
+        nameStartMs: 5350,
+        nameDurationMs: 2100,
+        notesStartMs: 7500,
+        noteStaggerMs: 1250,
+        noteRevealMs: 2600,
+        creditStartMs: 12500,
+        creditRevealMs: 1100
+      };
+
+      // DOM elements
+      const musicGateOverlay = document.getElementById('musicGateOverlay');
+      const playMusicEnterBtn = document.getElementById('playMusicEnterBtn');
+      const terminalOverlay = document.getElementById('terminalOverlay');
+      const cmdTextSpan = document.getElementById('cmdTextSpan');
+      const termStep1 = document.getElementById('termStep1');
+      const termStep2 = document.getElementById('termStep2');
+      const termStep3 = document.getElementById('termStep3');
+      const soundToggleBtn = document.getElementById('soundToggleBtn');
+      const soundOnSvg = document.getElementById('soundOnSvg');
+      const soundOffSvg = document.getElementById('soundOffSvg');
+      const replayBtn = document.getElementById('replayBtn');
+      const galleryDots = document.getElementById('galleryDots');
+      const touchHintPill = document.getElementById('touchHintPill');
+
+      const skyCanvas = document.getElementById('skyCanvas');
+      const ctx = skyCanvas.getContext('2d');
+
+      // Offscreen buffers for feathered compositing and left-to-right text reveals
+      const portraitCanvas = document.createElement('canvas');
+      const portraitCtx = portraitCanvas.getContext('2d');
+
+      const prevPortraitCanvas = document.createElement('canvas');
+      const prevPortraitCtx = prevPortraitCanvas.getContext('2d');
+
+      const nameCanvas = document.createElement('canvas');
+      const nameCtx = nameCanvas.getContext('2d');
+
+      const notesCanvas = document.createElement('canvas');
+      const notesCtx = notesCanvas.getContext('2d');
+
+      const creditCanvas = document.createElement('canvas');
+      const creditCtx = creditCanvas.getContext('2d');
+
+      const measureCanvas = document.createElement('canvas');
+      const measureCtx = measureCanvas.getContext('2d');
+
+      // Viewport & portrait box metrics
+      let viewW = 360;
+      let viewH = 640;
+      let pixelRatio = 1;
+      let portraitBox = { x: 0, y: 0, w: 200, h: 240 };
+
+      // Sky, cloud, blossom & sparkle collections
+      let stars = [];
+      let skyClouds = [];
+      let horizonClouds = [];
+      let blossoms = [];
+      let sparkles = [];
+
+      // 5-slide gallery state (always keeps all 5 slides browsable with fallback preview if file missing)
+      const slideRecords = PHOTO_SLIDES.map(function (item, idx) {
+        return {
+          index: idx,
+          src: item.src,
+          caption: item.caption,
+          badge: item.badge,
+          img: null,
+          loaded: false
+        };
+      });
+
+      let activeSlideIdx = 0;
+      let prevSlideIdx = -1;
+      let slideDir = 1;
+      let slideProgress = 1;
+      let lastAutoSwitchAt = 0;
+
+      // Swipe / drag / side-tap gesture state
+      let pointerDownActive = false;
+      let gestureStartX = 0;
+      let gestureStartY = 0;
+      let gestureStartAt = 0;
+      let suppressNextClickOnce = false;
+
+      // Background audio state
+      let bgMusic = null;
+      let musicMuted = false;
+
+      // Wall-clock timing & gate state
+      let gateDismissed = false;
+      let cycleStartTime = Date.now();
+      let prevFrameTime = Date.now();
+      let terminalFinished = false;
+      let hintShownOnce = false;
+      let timers = [];
+
+      function clampNum(value, minVal, maxVal) {
+        return Math.max(minVal, Math.min(maxVal, value));
+      }
+
+      function easeOutCubic(t) {
+        const c = clampNum(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function clearAllTimers() {
+        for (let i = 0; i < timers.length; i++) {
+          clearTimeout(timers[i]);
+        }
+        timers = [];
+      }
+
+      function scheduleTimer(callback, delayMs) {
+        const id = setTimeout(function () {
+          try {
+            callback();
+          } catch (_e) {
+            // Keep scheduled callbacks resilient
+          }
+        }, Math.max(0, delayMs));
+        timers.push(id);
+        return id;
+      }
+
+      function showTouchHintOnce() {
+        if (hintShownOnce) return;
+        hintShownOnce = true;
+        touchHintPill.classList.add('visible');
+        scheduleTimer(function () {
+          touchHintPill.classList.remove('visible');
+        }, 3200);
+      }
+
+      function syncSoundIcon() {
+        const showUnmuted = !musicMuted;
+        soundOnSvg.style.display = showUnmuted ? 'block' : 'none';
+        soundOffSvg.style.display = showUnmuted ? 'none' : 'block';
+      }
+
+      function ensureBgMusic() {
+        if (bgMusic) return bgMusic;
+        try {
+          const audio = new Audio(MUSIC_SRC);
+          audio.loop = true;
+          audio.preload = 'auto';
+          audio.volume = 0.65;
+          audio.addEventListener('error', function () {
+            // Silently ignore if ./music.mp3 is missing in preview
+          });
+          bgMusic = audio;
+        } catch (_e) {
+          bgMusic = null;
+        }
+        return bgMusic;
+      }
+
+      function startMusicFromGate() {
+        musicMuted = false;
+        syncSoundIcon();
+        const audio = ensureBgMusic();
+        if (!audio) return;
+        try {
+          audio.muted = false;
+          audio.volume = 0.65;
+          const p = audio.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(function () {});
+          }
+        } catch (_e) {
+          // Safe fallback
+        }
+      }
+
+      function toggleMusicMute() {
+        musicMuted = !musicMuted;
+        syncSoundIcon();
+        const audio = ensureBgMusic();
+        if (!audio) return;
+        if (musicMuted) {
+          audio.muted = true;
+          try {
+            audio.pause();
+          } catch (_e) {}
+        } else {
+          audio.muted = false;
+          try {
+            const p = audio.play();
+            if (p && typeof p.catch === 'function') {
+              p.catch(function () {});
+            }
+          } catch (_e) {}
+        }
+      }
+
+      function buildGalleryDots() {
+        galleryDots.innerHTML = '';
+        for (let i = 0; i < slideRecords.length; i++) {
+          (function (idx) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'gallery-dot' + (idx === activeSlideIdx ? ' active' : '');
+            btn.setAttribute('aria-label', 'Show photo ' + (idx + 1));
+            btn.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              switchToSlide(idx, idx >= activeSlideIdx ? 1 : -1, false);
+            });
+            galleryDots.appendChild(btn);
+          })(i);
+        }
+
+        const badgeSpan = document.createElement('span');
+        badgeSpan.id = 'galleryCountBadge';
+        badgeSpan.className = 'gallery-count-badge';
+        badgeSpan.textContent = slideRecords[activeSlideIdx].badge;
+        galleryDots.appendChild(badgeSpan);
+      }
+
+      function updateGalleryDotsUI() {
+        const dotEls = galleryDots.querySelectorAll('.gallery-dot');
+        for (let i = 0; i < dotEls.length; i++) {
+          dotEls[i].classList.toggle('active', i === activeSlideIdx);
+        }
+        const badgeSpan = document.getElementById('galleryCountBadge');
+        if (badgeSpan && slideRecords[activeSlideIdx]) {
+          badgeSpan.textContent = slideRecords[activeSlideIdx].badge;
+        }
+        if (terminalFinished) {
+          galleryDots.classList.add('visible');
+        }
+      }
+
+      function switchToSlide(targetIdx, direction, fromAuto) {
+        const total = slideRecords.length;
+        if (total <= 1) return;
+        const normalized = ((targetIdx % total) + total) % total;
+
+        if (normalized === activeSlideIdx && slideProgress >= 0.99) {
+          lastAutoSwitchAt = Date.now();
+          updateGalleryDotsUI();
+          return;
+        }
+
+        prevSlideIdx = activeSlideIdx;
+        activeSlideIdx = normalized;
+        slideDir = direction >= 0 ? 1 : -1;
+        slideProgress = 0;
+        lastAutoSwitchAt = Date.now();
+        updateGalleryDotsUI();
+
+        // Burst blossoms & sparkles on slide change
+        const cx = portraitBox.x + portraitBox.w * 0.5;
+        const cy = portraitBox.y + portraitBox.h * 0.5;
+        for (let s = 0; s < 10; s++) {
+          addSparkle(
+            cx + (Math.random() - 0.5) * portraitBox.w * 0.65,
+            cy + (Math.random() - 0.5) * portraitBox.h * 0.65,
+            (Math.random() - 0.5) * 1.35,
+            -0.35 - Math.random() * 1.05,
+            s % 2 === 0
+          );
+        }
+
+        if (!fromAuto) {
+          lastAutoSwitchAt = Date.now();
+        }
+      }
+
+      function finishTerminalNow() {
+        if (terminalFinished || !gateDismissed) return;
+        terminalFinished = true;
+        terminalOverlay.classList.add('dismissed');
+
+        const nowEpoch = Date.now();
+        const elapsed = nowEpoch - cycleStartTime;
+        if (elapsed < TIMELINE.portraitStartMs) {
+          cycleStartTime = nowEpoch - TIMELINE.portraitStartMs;
+        }
+        // Start counting the 3000ms auto-switch interval right after portrait reveal finishes
+        lastAutoSwitchAt = nowEpoch + TIMELINE.portraitDurationMs;
+
+        scheduleTimer(function () {
+          terminalOverlay.classList.remove('active');
+          galleryDots.classList.add('visible');
+        }, 420);
+      }
+
+      function startTerminalIntro() {
+        clearAllTimers();
+        terminalFinished = false;
+        cycleStartTime = Date.now();
+        prevFrameTime = cycleStartTime;
+        activeSlideIdx = 0;
+        prevSlideIdx = -1;
+        slideProgress = 1;
+        lastAutoSwitchAt = cycleStartTime + TIMELINE.portraitStartMs + TIMELINE.portraitDurationMs;
+        galleryDots.classList.remove('visible');
+        updateGalleryDotsUI();
+
+        cmdTextSpan.textContent = '';
+        termStep1.classList.remove('shown');
+        termStep2.classList.remove('shown');
+        termStep3.classList.remove('shown');
+        terminalOverlay.classList.remove('dismissed');
+        terminalOverlay.classList.add('active');
+
+        for (let i = 1; i <= TERMINAL_CMD.length; i++) {
+          (function (count) {
+            scheduleTimer(function () {
+              if (!terminalFinished) {
+                cmdTextSpan.textContent = TERMINAL_CMD.slice(0, count);
+              }
+            }, count * 42);
+          })(i);
+        }
+
+        scheduleTimer(function () {
+          if (!terminalFinished) termStep1.classList.add('shown');
+        }, 1250);
+
+        scheduleTimer(function () {
+          if (!terminalFinished) termStep2.classList.add('shown');
+        }, 2150);
+
+        scheduleTimer(function () {
+          if (!terminalFinished) termStep3.classList.add('shown');
+        }, 2950);
+
+        // Hard wall-clock transition at 4200ms
+        scheduleTimer(function () {
+          finishTerminalNow();
+        }, TIMELINE.terminalEndMs);
+      }
+
+      function enterFromMusicGate() {
+        startMusicFromGate();
+        if (gateDismissed) return;
+        gateDismissed = true;
+        musicGateOverlay.classList.add('dismissed');
+        scheduleTimer(function () {
+          musicGateOverlay.style.display = 'none';
+        }, 420);
+        startTerminalIntro();
+      }
+
+      function updatePortraitLayout() {
+        const pw = clampNum(Math.min(viewW * 0.54, viewH * 0.24), 148, 245);
+        const ph = pw * 1.18;
+        const px = viewW * 0.5 - pw * 0.5;
+        const py = clampNum(viewH * 0.058, 16, viewH * 0.082);
+        portraitBox = { x: px, y: py, w: pw, h: ph };
+        galleryDots.style.top = Math.round(py + ph + 5) + 'px';
+      }
+
+      function addAmbientBlossom(x, y, randomAlpha) {
+        blossoms.push({
+          x: x,
+          y: y,
+          vx: (Math.random() - 0.5) * 0.45,
+          vy: -0.25 - Math.random() * 0.48,
+          radius: 4.2 + Math.random() * 4.0,
+          angle: Math.random() * Math.PI * 2,
+          vAngle: (Math.random() - 0.5) * 0.04,
+          alpha: randomAlpha ? (0.25 + Math.random() * 0.58) : 0.92,
+          fadeRate: 0.004 + Math.random() * 0.004,
+          pinkPetal: Math.random() > 0.32
+        });
+      }
+
+      function addSparkle(x, y, vx, vy, asBlossom) {
+        sparkles.push({
+          x: x,
+          y: y,
+          vx: vx,
+          vy: vy,
+          size: asBlossom ? (4.2 + Math.random() * 3.0) : (1.7 + Math.random() * 1.8),
+          angle: Math.random() * Math.PI * 2,
+          vAngle: (Math.random() - 0.5) * 0.08,
+          alpha: 0.96,
+          fadeRate: 0.015 + Math.random() * 0.01,
+          asBlossom: asBlossom,
+          pinkPetal: Math.random() > 0.35
+        });
+      }
+
+      function populateSkyAndClouds() {
+        stars = [];
+        const totalStars = clampNum(Math.round((viewW * viewH) / 4200), 95, 205);
+        for (let i = 0; i < totalStars; i++) {
+          stars.push({
+            x: Math.random() * viewW,
+            y: Math.random() * viewH * 0.88,
+            r: 0.7 + Math.random() * 1.75,
+            phase: Math.random() * Math.PI * 2,
+            twinkleSpeed: 0.0016 + Math.random() * 0.003,
+            color: i % 6 === 0 ? '#ffd8ef' : (i % 5 === 0 ? '#ffe9b8' : '#ffffff')
+          });
+        }
+
+        skyClouds = [];
+        for (let c = 0; c < 7; c++) {
+          skyClouds.push({
+            x: (c / 6) * viewW + (Math.random() - 0.5) * 70,
+            y: viewH * (0.09 + (c % 3) * 0.1),
+            rx: viewW * (0.16 + Math.random() * 0.09),
+            ry: viewH * (0.03 + Math.random() * 0.02),
+            vx: (Math.random() - 0.5) * 0.16,
+            alpha: 0.07 + Math.random() * 0.06
+          });
+        }
+
+        horizonClouds = [];
+        const baseHorizonY = viewH * 0.875;
+        for (let h = 0; h < 18; h++) {
+          horizonClouds.push({
+            x: ((h + 0.5) / 18) * viewW + (Math.random() - 0.5) * 28,
+            y: baseHorizonY + Math.sin(h * 1.3) * 11 + (Math.random() - 0.5) * 9,
+            rx: viewW * (0.095 + Math.random() * 0.055),
+            ry: viewH * (0.048 + Math.random() * 0.035),
+            vx: (Math.random() - 0.5) * 0.2,
+            alpha: 0.24 + Math.random() * 0.14
+          });
+        }
+
+        blossoms = [];
+        for (let k = 0; k < 24; k++) {
+          addAmbientBlossom(
+            portraitBox.x + Math.random() * portraitBox.w,
+            portraitBox.y + Math.random() * portraitBox.h,
+            true
+          );
+        }
+      }
+
+      function handleResize() {
+        try {
+          viewW = Math.max(320, window.innerWidth || 360);
+          viewH = Math.max(480, window.innerHeight || 640);
+          pixelRatio = clampNum(window.devicePixelRatio || 1, 1, 2);
+
+          skyCanvas.width = Math.round(viewW * pixelRatio);
+          skyCanvas.height = Math.round(viewH * pixelRatio);
+          ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+          updatePortraitLayout();
+          populateSkyAndClouds();
+        } catch (_e) {
+          // Safe resize fallback
+        }
+      }
+
+      function beginPhotoLoad() {
+        for (let idx = 0; idx < slideRecords.length; idx++) {
+          (function (record) {
+            try {
+              const img = new Image();
+              img.onload = function () {
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                  record.img = img;
+                  record.loaded = true;
+                }
+              };
+              img.onerror = function () {
+                record.img = null;
+                record.loaded = false;
+              };
+              img.src = record.src;
+            } catch (_e) {
+              record.img = null;
+              record.loaded = false;
+            }
+          })(slideRecords[idx]);
+        }
+      }
+
+      function drawFivePetalBlossom(x, y, radius, rotation, petalFill, glowColor, alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rotation);
+        ctx.globalAlpha = clampNum(alpha, 0, 1);
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = radius * 1.85;
+
+        for (let p = 0; p < 5; p++) {
+          ctx.save();
+          ctx.rotate((p * Math.PI * 2) / 5);
+          ctx.fillStyle = petalFill;
+          ctx.beginPath();
+          ctx.ellipse(0, -radius * 0.58, radius * 0.34, radius * 0.62, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = '#fff3b0';
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawNightSkyAndUpperClouds(nowMs) {
+        const skyGradient = ctx.createLinearGradient(0, 0, 0, viewH);
+        skyGradient.addColorStop(0.0, '#060a1c');
+        skyGradient.addColorStop(0.52, '#121c45');
+        skyGradient.addColorStop(0.86, '#263772');
+        skyGradient.addColorStop(1.0, '#3a4d92');
+        ctx.fillStyle = skyGradient;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        for (let i = 0; i < stars.length; i++) {
+          const st = stars[i];
+          const alpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(nowMs * st.twinkleSpeed + st.phase));
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = st.color;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        for (let c = 0; c < skyClouds.length; c++) {
+          const cl = skyClouds[c];
+          cl.x += cl.vx;
+          if (cl.x - cl.rx > viewW + 60) cl.x = -cl.rx - 40;
+          if (cl.x + cl.rx < -60) cl.x = viewW + cl.rx + 40;
+
+          const grad = ctx.createRadialGradient(cl.x, cl.y, cl.ry * 0.1, cl.x, cl.y, cl.rx);
+          grad.addColorStop(0, 'rgba(176, 198, 255, ' + cl.alpha + ')');
+          grad.addColorStop(1, 'rgba(176, 198, 255, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(cl.x, cl.y, cl.rx, cl.ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      /**
+       * Renders a single slide (loaded photo or clean fallback card) with a wide soft feathered mask.
+       */
+      function renderFeatheredSlideToBuffer(targetCanvas, targetCtx, record, pw, ph) {
+        const bufW = Math.ceil(pw * pixelRatio);
+        const bufH = Math.ceil(ph * pixelRatio);
+        if (targetCanvas.width !== bufW || targetCanvas.height !== bufH) {
+          targetCanvas.width = bufW;
+          targetCanvas.height = bufH;
+        }
+
+        targetCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        targetCtx.clearRect(0, 0, pw, ph);
+
+        targetCtx.save();
+        if (record && record.loaded && record.img && record.img.naturalWidth > 0 && record.img.naturalHeight > 0) {
+          const imgRatio = record.img.naturalWidth / record.img.naturalHeight;
+          const boxRatio = pw / ph;
+          let drawW = pw;
+          let drawH = ph;
+          let drawX = 0;
+          let drawY = 0;
+
+          if (imgRatio > boxRatio) {
+            drawW = pw;
+            drawH = pw / imgRatio;
+            drawY = (ph - drawH) * 0.5;
+          } else {
+            drawH = ph;
+            drawW = ph * imgRatio;
+            drawX = (pw - drawW) * 0.5;
+          }
+          targetCtx.drawImage(record.img, drawX, drawY, drawW, drawH);
+        } else {
+          // Clean fallback portrait preview when a file is missing or still loading locally
+          const idx = record ? record.index : 0;
+          const palettes = [
+            ['#ffcf9e', '#e79ec8', '#5664b8'],
+            ['#ffd9a6', '#f29cb8', '#4c5eb0'],
+            ['#ffc4d6', '#d697e8', '#4458a8'],
+            ['#ffe0b2', '#e8a8d8', '#4d60b2'],
+            ['#f8c8dc', '#b89be8', '#3f529e']
+          ];
+          const pal = palettes[idx % palettes.length];
+          const silGrad = targetCtx.createLinearGradient(0, 0, 0, ph);
+          silGrad.addColorStop(0, pal[0]);
+          silGrad.addColorStop(0.55, pal[1]);
+          silGrad.addColorStop(1, pal[2]);
+          targetCtx.fillStyle = silGrad;
+          targetCtx.fillRect(0, 0, pw, ph);
+
+          targetCtx.fillStyle = 'rgba(255, 248, 238, 0.82)';
+          targetCtx.beginPath();
+          targetCtx.arc(pw * 0.5, ph * 0.34, pw * 0.17, 0, Math.PI * 2);
+          targetCtx.fill();
+
+          targetCtx.beginPath();
+          targetCtx.ellipse(pw * 0.5, ph * 0.72, pw * 0.31, ph * 0.24, 0, Math.PI, Math.PI * 2);
+          targetCtx.fill();
+
+          targetCtx.fillStyle = 'rgba(12, 18, 46, 0.72)';
+          targetCtx.font = '600 ' + Math.max(11, Math.round(pw * 0.068)) + 'px -apple-system, sans-serif';
+          targetCtx.textAlign = 'center';
+          targetCtx.fillText('Slide ' + (idx + 1) + ' / 5', pw * 0.5, ph * 0.9);
+        }
+
+        // Wide soft feathered mask blending edges smoothly into the night sky
+        targetCtx.globalCompositeOperation = 'destination-in';
+        targetCtx.save();
+        targetCtx.translate(pw * 0.5, ph * 0.48);
+        targetCtx.scale(0.5, 0.48);
+        const outerR = Math.max(pw, ph) * 1.06;
+        const radialMask = targetCtx.createRadialGradient(0, 0, outerR * 0.34, 0, 0, outerR);
+        radialMask.addColorStop(0, 'rgba(0, 0, 0, 1)');
+        radialMask.addColorStop(0.72, 'rgba(0, 0, 0, 0.94)');
+        radialMask.addColorStop(0.9, 'rgba(0, 0, 0, 0.42)');
+        radialMask.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        targetCtx.fillStyle = radialMask;
+        targetCtx.beginPath();
+        targetCtx.arc(0, 0, outerR, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.restore();
+        targetCtx.restore();
+      }
+
+      /**
+       * Aspect-ratio-safe multi-photo portrait reveal with 3000ms auto-switch,
+       * smooth slide transitions, per-slide captions, and golden-pink blossom clusters.
+       */
+      function drawPortraitWithBlossomEntrance(elapsedMs, nowEpoch, dtScale) {
+        if (!gateDismissed || elapsedMs < TIMELINE.portraitStartMs) return;
+
+        const rawProgress = clampNum((elapsedMs - TIMELINE.portraitStartMs) / TIMELINE.portraitDurationMs, 0, 1);
+        const eased = easeOutCubic(rawProgress);
+        if (eased <= 0.01) return;
+
+        // Auto-switch every 3000ms (3 seconds) after portrait reveal completes
+        if (rawProgress >= 0.99 && slideRecords.length > 1) {
+          if (nowEpoch - lastAutoSwitchAt >= AUTO_SWITCH_MS && slideProgress >= 1) {
+            switchToSlide(activeSlideIdx + 1, 1, true);
+          }
+        }
+
+        if (slideProgress < 1) {
+          slideProgress = clampNum(slideProgress + 0.062 * dtScale, 0, 1);
+        }
+
+        const pw = Math.round(portraitBox.w);
+        const ph = Math.round(portraitBox.h);
+        const cx = portraitBox.x + pw * 0.5;
+        const cy = portraitBox.y + ph * 0.48 + Math.sin(elapsedMs * 0.0014) * 2.0;
+
+        // Golden-pink 5-petal flower & star cluster entrance animation
+        const clusterWave = Math.sin(clampNum(rawProgress * 1.4, 0, 1) * Math.PI);
+        const orbitRadius = (1 - eased) * pw * 0.54 + pw * 0.11;
+        const clusterCount = 20;
+
+        for (let i = 0; i < clusterCount; i++) {
+          const theta = (i / clusterCount) * Math.PI * 2 + elapsedMs * 0.0014;
+          const dist = orbitRadius * (0.45 + 0.55 * Math.sin(i * 1.75 + elapsedMs * 0.0022));
+          const fx = cx + Math.cos(theta) * dist;
+          const fy = cy + Math.sin(theta) * dist * 0.92;
+          const fAlpha = clampNum((0.45 + 0.55 * clusterWave) * (1.18 - eased * 0.45), 0, 0.98);
+
+          if (i % 2 === 0) {
+            ctx.save();
+            ctx.globalAlpha = fAlpha;
+            ctx.fillStyle = '#fff5cc';
+            ctx.shadowColor = 'rgba(255, 212, 130, 0.95)';
+            ctx.shadowBlur = 11;
+            ctx.beginPath();
+            ctx.arc(fx + Math.cos(theta + 0.5) * 7, fy + Math.sin(theta + 0.5) * 7, clampNum(pw * 0.018, 2.2, 3.8), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          drawFivePetalBlossom(
+            fx,
+            fy,
+            clampNum(pw * 0.044, 5.2, 9.2),
+            theta + elapsedMs * 0.0045,
+            i % 2 === 0 ? '#ffd18c' : '#ffb3e1',
+            i % 2 === 0 ? 'rgba(255, 194, 112, 0.95)' : 'rgba(255, 155, 214, 0.92)',
+            fAlpha
+          );
+        }
+
+        // Warm golden-pink glow behind the portrait
+        for (let b = 0; b < 3; b++) {
+          const ang = b * 2.1 + elapsedMs * 0.0005;
+          const bx = cx + Math.cos(ang) * pw * 0.22;
+          const by = cy + Math.sin(ang) * ph * 0.16;
+          const aura = ctx.createRadialGradient(bx, by, 4, bx, by, pw * 0.45);
+          aura.addColorStop(0, 'rgba(255, 196, 140, ' + (0.3 * eased) + ')');
+          aura.addColorStop(0.6, 'rgba(255, 152, 198, ' + (0.14 * eased) + ')');
+          aura.addColorStop(1, 'rgba(255, 152, 198, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(bx, by, pw * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const slideEase = easeOutCubic(slideProgress);
+        const slideSpan = pw * 0.34;
+        const scale = 0.88 + 0.12 * eased;
+        const drawW = pw * scale;
+        const drawH = ph * scale;
+
+        const currentRec = slideRecords[activeSlideIdx] || slideRecords[0];
+        const prevRec = (prevSlideIdx >= 0 && prevSlideIdx < slideRecords.length)
+          ? slideRecords[prevSlideIdx]
+          : null;
+
+        if (prevRec && slideProgress < 1) {
+          renderFeatheredSlideToBuffer(prevPortraitCanvas, prevPortraitCtx, prevRec, pw, ph);
+          const outShiftX = -slideDir * slideSpan * slideEase;
+          ctx.save();
+          ctx.globalAlpha = clampNum(eased * 1.15 * (1 - slideEase), 0, 1);
+          ctx.drawImage(prevPortraitCanvas, cx + outShiftX - drawW * 0.5, cy - drawH * 0.5, drawW, drawH);
+          ctx.restore();
+        }
+
+        renderFeatheredSlideToBuffer(portraitCanvas, portraitCtx, currentRec, pw, ph);
+        const inShiftX = slideProgress < 1 ? slideDir * slideSpan * (1 - slideEase) : 0;
+        const inAlphaFactor = slideProgress < 1 ? (0.25 + 0.75 * slideEase) : 1;
+
+        ctx.save();
+        ctx.globalAlpha = clampNum(eased * 1.15 * inAlphaFactor, 0, 1);
+        ctx.drawImage(portraitCanvas, cx + inShiftX - drawW * 0.5, cy - drawH * 0.5, drawW, drawH);
+        ctx.restore();
+
+        // Display current slide's caption smoothly below dots and above "Rimi"
+        if (currentRec && currentRec.caption && rawProgress > 0.35) {
+          const capFade = clampNum((rawProgress - 0.35) / 0.65, 0, 1);
+          const capFontSize = Math.round(clampNum(viewW * 0.036, 12, 16));
+          const capY = Math.round(portraitBox.y + portraitBox.h + 22 + capFontSize * 0.45);
+
+          ctx.save();
+          ctx.font = 'italic 500 ' + capFontSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(255, 198, 138, 0.82)';
+          ctx.shadowBlur = 11;
+
+          if (prevRec && prevRec.caption && slideProgress < 1) {
+            ctx.globalAlpha = capFade * (1 - slideEase);
+            ctx.fillStyle = '#ffe5f3';
+            ctx.fillText(prevRec.caption, viewW * 0.5 - slideDir * 14 * slideEase, capY);
+          }
+
+          ctx.globalAlpha = capFade * (slideProgress < 1 ? (0.3 + 0.7 * slideEase) : 1);
+          ctx.fillStyle = '#fff2d2';
+          ctx.fillText(currentRec.caption, viewW * 0.5 + (slideProgress < 1 ? slideDir * 14 * (1 - slideEase) : 0), capY);
+          ctx.restore();
+        }
+      }
+
+      function drawLowerCloudBank(nowMs) {
+        for (let i = 0; i < horizonClouds.length; i++) {
+          const cl = horizonClouds[i];
+          cl.x += cl.vx;
+          if (cl.x - cl.rx > viewW + 50) cl.x = -cl.rx - 30;
+          if (cl.x + cl.rx < -50) cl.x = viewW + cl.rx + 30;
+
+          const grad = ctx.createRadialGradient(cl.x, cl.y, cl.ry * 0.15, cl.x, cl.y, cl.rx);
+          grad.addColorStop(0, 'rgba(136, 156, 232, ' + cl.alpha + ')');
+          grad.addColorStop(1, 'rgba(136, 156, 232, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(cl.x, cl.y, cl.rx, cl.ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const mistGrad = ctx.createLinearGradient(0, viewH * 0.85, 0, viewH);
+        mistGrad.addColorStop(0, 'rgba(84, 106, 188, 0)');
+        mistGrad.addColorStop(1, 'rgba(98, 120, 204, ' + (0.28 + 0.04 * Math.sin(nowMs * 0.0015)) + ')');
+        ctx.fillStyle = mistGrad;
+        ctx.fillRect(0, viewH * 0.85, viewW, viewH * 0.15);
+      }
+
+      /**
+       * Computes centered geometry for "Rimi" strictly within <= 68% screen width
+       */
+      function getCenteredNameGeometry() {
+        const maxNameWidth = Math.max(105, viewW * 0.68);
+        const scriptFont = '"Snell Roundhand", "Brush Script MT", "Apple Chancery", "Segoe Script", cursive';
+        let fontSize = Math.round(clampNum(viewW * 0.118, 22, 48));
+
+        for (let step = 0; step < 12; step++) {
+          measureCtx.font = 'italic 600 ' + fontSize + 'px ' + scriptFont;
+          const measured = measureCtx.measureText(TARGET_NAME).width || (fontSize * 3.3);
+          if (measured <= maxNameWidth || fontSize <= 18) {
+            break;
+          }
+          fontSize = Math.max(18, Math.floor(fontSize * (maxNameWidth / measured) * 0.96));
+        }
+
+        measureCtx.font = 'italic 600 ' + fontSize + 'px ' + scriptFont;
+        const fittedTextWidth = Math.min(maxNameWidth, measureCtx.measureText(TARGET_NAME).width || (fontSize * 3.3));
+        const boxW = Math.ceil(clampNum(fittedTextWidth + fontSize * 0.72, 110, viewW * 0.82));
+        const boxH = Math.ceil(fontSize * 1.52);
+        const centerX = viewW * 0.5;
+        const boxLeft = Math.round(centerX - boxW * 0.5);
+        const boxTop = Math.round(
+          clampNum(portraitBox.y + portraitBox.h + 44, viewH * 0.39, viewH * 0.52)
+        );
+
+        return {
+          fontSize: fontSize,
+          scriptFont: scriptFont,
+          boxW: boxW,
+          boxH: boxH,
+          boxLeft: boxLeft,
+          boxTop: boxTop,
+          centerX: centerX,
+          textY: boxH * 0.54
+        };
+      }
+
+      /**
+       * Draws a graceful curve of glowing stars & 5-petal blossoms from below the portrait
+       * to the active left-to-right cursive pen tip of "Rimi".
+       */
+      function drawTrailFromPortraitToTip(startX, startY, tipX, tipY, progress, nowMs) {
+        const steps = 14;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const ctrlX = (startX + tipX) * 0.5 - viewW * 0.08 * (1 - t);
+          const ctrlY = (startY + tipY) * 0.5;
+          const inv = 1 - t;
+          const px = inv * inv * startX + 2 * inv * t * ctrlX + t * t * tipX;
+          const py = inv * inv * startY + 2 * inv * t * ctrlY + t * t * tipY + Math.sin(nowMs * 0.005 + i) * 2.2;
+          const fadeIn = clampNum((progress * (steps + 2) - i) / 3.2, 0, 1);
+          if (fadeIn <= 0.02) continue;
+
+          if (i % 2 === 0) {
+            ctx.save();
+            ctx.globalAlpha = fadeIn * 0.92;
+            ctx.fillStyle = '#fff5cf';
+            ctx.shadowColor = 'rgba(255, 215, 130, 0.95)';
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(px, py, 2.3 + (i / steps) * 1.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else {
+            drawFivePetalBlossom(
+              px,
+              py,
+              4.2 + (i / steps) * 2.4,
+              nowMs * 0.004 + i * 0.6,
+              i % 4 === 1 ? '#ffb6e3' : '#ffd596',
+              'rgba(255, 178, 224, 0.9)',
+              fadeIn * 0.92
+            );
+          }
+        }
+      }
+
+      /**
+       * Centered cursive reveal of "Rimi" (<= 68% width) guided left-to-right
+       * by glowing stars and blossoms with a trail from below the portrait to the pen tip.
+       */
+      function drawCenteredNameReveal(elapsedMs, nowMs) {
+        if (!gateDismissed || elapsedMs < TIMELINE.nameStartMs) return;
+
+        const rawProg = clampNum((elapsedMs - TIMELINE.nameStartMs) / TIMELINE.nameDurationMs, 0, 1);
+        if (rawProg <= 0) return;
+
+        const progress = easeOutCubic(rawProg);
+        const geo = getCenteredNameGeometry();
+        const bufW = Math.ceil(geo.boxW * pixelRatio);
+        const bufH = Math.ceil(geo.boxH * pixelRatio);
+
+        if (nameCanvas.width !== bufW || nameCanvas.height !== bufH) {
+          nameCanvas.width = bufW;
+          nameCanvas.height = bufH;
+        }
+
+        nameCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        nameCtx.clearRect(0, 0, geo.boxW, geo.boxH);
+
+        const fontStyle = 'italic 600 ' + geo.fontSize + 'px ' + geo.scriptFont;
+        nameCtx.save();
+        nameCtx.font = fontStyle;
+        nameCtx.textAlign = 'center';
+        nameCtx.textBaseline = 'middle';
+
+        nameCtx.shadowColor = 'rgba(255, 198, 128, 0.92)';
+        nameCtx.shadowBlur = 18;
+        nameCtx.fillStyle = '#fff0d4';
+        nameCtx.fillText(TARGET_NAME, geo.boxW * 0.5, geo.textY);
+
+        nameCtx.shadowColor = 'rgba(255, 248, 224, 0.96)';
+        nameCtx.shadowBlur = 6;
+        nameCtx.fillStyle = '#ffffff';
+        nameCtx.fillText(TARGET_NAME, geo.boxW * 0.5, geo.textY);
+
+        const textSpan = Math.min(geo.boxW - 14, nameCtx.measureText(TARGET_NAME).width || (geo.boxW * 0.7));
+        const leftX = geo.boxW * 0.5 - textSpan * 0.5 - 6;
+        const totalSpan = textSpan + 12;
+        const revealX = leftX + totalSpan * progress;
+
+        if (progress < 1) {
+          nameCtx.globalCompositeOperation = 'destination-in';
+          const feather = Math.max(14, geo.fontSize * 0.45);
+          const maskGrad = nameCtx.createLinearGradient(
+            Math.max(0, revealX - feather), 0,
+            Math.min(geo.boxW, revealX + 4), 0
+          );
+          maskGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+          maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          nameCtx.fillStyle = maskGrad;
+          nameCtx.fillRect(0, 0, geo.boxW, geo.boxH);
+        }
+        nameCtx.restore();
+
+        ctx.drawImage(nameCanvas, geo.boxLeft, geo.boxTop, geo.boxW, geo.boxH);
+
+        if (progress > 0.01 && progress < 0.995) {
+          const tipX = geo.boxLeft + revealX;
+          const tipY = geo.boxTop + geo.textY + Math.sin(nowMs * 0.012) * (geo.fontSize * 0.08);
+          const trailStartX = portraitBox.x + portraitBox.w * 0.5;
+          const trailStartY = portraitBox.y + portraitBox.h * 0.88;
+
+          drawTrailFromPortraitToTip(trailStartX, trailStartY, tipX, tipY, progress, nowMs);
+
+          ctx.save();
+          ctx.globalAlpha = 0.96;
+          ctx.fillStyle = '#fff6cc';
+          ctx.shadowColor = 'rgba(255, 214, 138, 0.95)';
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, clampNum(geo.fontSize * 0.09, 3.2, 5.5), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          drawFivePetalBlossom(
+            tipX + 4,
+            tipY - 3,
+            clampNum(geo.fontSize * 0.16, 4.5, 8.5),
+            nowMs * 0.006,
+            '#ffb5e2',
+            'rgba(255, 175, 224, 0.95)',
+            0.95
+          );
+
+          if (Math.random() < 0.65) {
+            addSparkle(
+              tipX,
+              tipY,
+              -0.4 - Math.random() * 0.7,
+              (Math.random() - 0.5) * 0.75,
+              Math.random() < 0.5
+            );
+          }
+        }
+      }
+
+      function wrapTextLine(text, maxWidth) {
+        const words = text.split(' ');
+        const lines = [];
+        let current = '';
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const next = current ? (current + ' ' + w) : w;
+          if (!current || (measureCtx.measureText(next).width || 0) <= maxWidth) {
+            current = next;
+          } else {
+            lines.push(current);
+            current = w;
+          }
+        }
+        if (current) lines.push(current);
+        return lines;
+      }
+
+      /**
+       * Renders the three romantic lines neatly spaced below "Rimi" and above the lower cloud bank
+       */
+      function drawRomanticLinesBelowName(elapsedMs, nowMs) {
+        if (!gateDismissed || elapsedMs < TIMELINE.notesStartMs) return;
+
+        const nameGeo = getCenteredNameGeometry();
+        const maxLineWidth = Math.max(150, viewW * 0.84);
+        const cloudCeilingY = viewH * 0.825;
+        const startY = nameGeo.boxTop + nameGeo.boxH + Math.max(8, nameGeo.fontSize * 0.22);
+        const availableHeight = Math.max(64, cloudCeilingY - startY);
+
+        let lineFontSize = Math.round(clampNum(viewW * 0.043, 13, 21));
+        let wrappedGroups = [];
+        let totalWrappedLines = 0;
+
+        for (let pass = 0; pass < 8; pass++) {
+          measureCtx.font = 'italic 600 ' + lineFontSize + 'px ' + nameGeo.scriptFont + ', "Segoe UI", sans-serif';
+          wrappedGroups = [];
+          totalWrappedLines = 0;
+
+          for (let i = 0; i < ROMANTIC_MESSAGES.length; i++) {
+            const parts = wrapTextLine(ROMANTIC_MESSAGES[i], maxLineWidth);
+            wrappedGroups.push({ lines: parts });
+            totalWrappedLines += parts.length;
+          }
+
+          const neededH = totalWrappedLines * (lineFontSize * 1.34) + (ROMANTIC_MESSAGES.length - 1) * (lineFontSize * 0.25);
+          if (neededH <= availableHeight || lineFontSize <= 11) {
+            break;
+          }
+          lineFontSize = Math.max(11, Math.floor(lineFontSize * (availableHeight / Math.max(1, neededH)) * 0.94));
+        }
+
+        const activeLineFont = 'italic 600 ' + lineFontSize + 'px ' + nameGeo.scriptFont + ', "Segoe UI", sans-serif';
+        const lineStep = lineFontSize * 1.34;
+        const groupGap = lineFontSize * 0.25;
+
+        const bufW = Math.ceil(clampNum(maxLineWidth + 36, 180, viewW * 0.94));
+        const bufH = Math.ceil(clampNum(totalWrappedLines * lineStep + ROMANTIC_MESSAGES.length * groupGap + 24, 56, availableHeight + 24));
+        const pixelW = Math.ceil(bufW * pixelRatio);
+        const pixelH = Math.ceil(bufH * pixelRatio);
+
+        if (notesCanvas.width !== pixelW || notesCanvas.height !== pixelH) {
+          notesCanvas.width = pixelW;
+          notesCanvas.height = pixelH;
+        }
+
+        notesCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        notesCtx.clearRect(0, 0, bufW, bufH);
+
+        let yPos = lineFontSize * 0.78;
+        let activeTip = null;
+
+        for (let i = 0; i < wrappedGroups.length; i++) {
+          const group = wrappedGroups[i];
+          const lineStartMs = TIMELINE.notesStartMs + i * TIMELINE.noteStaggerMs;
+          const rawLineProg = clampNum((elapsedMs - lineStartMs) / TIMELINE.noteRevealMs, 0, 1);
+
+          if (rawLineProg <= 0) {
+            yPos += group.lines.length * lineStep + groupGap;
+            continue;
+          }
+
+          const easedLine = easeOutCubic(rawLineProg);
+          const count = group.lines.length;
+
+          for (let s = 0; s < count; s++) {
+            const subText = group.lines[s];
+            const segStart = s / count;
+            const segEnd = (s + 1) / count;
+            const localProg = clampNum((easedLine - segStart) / Math.max(0.01, segEnd - segStart), 0, 1);
+
+            notesCtx.save();
+            notesCtx.font = activeLineFont;
+            notesCtx.textAlign = 'center';
+            notesCtx.textBaseline = 'middle';
+
+            notesCtx.shadowColor = 'rgba(255, 162, 220, 0.88)';
+            notesCtx.shadowBlur = 13;
+            notesCtx.fillStyle = '#ffe9f7';
+            notesCtx.fillText(subText, bufW * 0.5, yPos);
+
+            notesCtx.shadowColor = 'rgba(255, 238, 200, 0.9)';
+            notesCtx.shadowBlur = 5;
+            notesCtx.fillStyle = '#ffffff';
+            notesCtx.fillText(subText, bufW * 0.5, yPos);
+
+            const measuredW = Math.min(bufW - 20, notesCtx.measureText(subText).width || (bufW * 0.6));
+            const leftEdge = bufW * 0.5 - measuredW * 0.5 - 6;
+            const span = measuredW + 12;
+            const sweepX = leftEdge + span * localProg;
+
+            if (localProg < 1) {
+              notesCtx.globalCompositeOperation = 'destination-in';
+              const feather = Math.max(12, lineFontSize * 0.65);
+              const grad = notesCtx.createLinearGradient(
+                Math.max(0, sweepX - feather), 0,
+                Math.min(bufW, sweepX + 4), 0
+              );
+              grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+              grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+              notesCtx.fillStyle = grad;
+              notesCtx.fillRect(0, yPos - lineFontSize, bufW, lineFontSize * 2);
+            }
+            notesCtx.restore();
+
+            if (localProg > 0 && localProg < 0.995) {
+              activeTip = {
+                x: viewW * 0.5 - bufW * 0.5 + sweepX,
+                y: startY + yPos
+              };
+            }
+
+            yPos += lineStep;
+          }
+
+          yPos += groupGap;
+        }
+
+        const drawX = Math.round(viewW * 0.5 - bufW * 0.5);
+        const drawY = Math.round(startY);
+        ctx.drawImage(notesCanvas, drawX, drawY, bufW, bufH);
+
+        if (activeTip) {
+          drawFivePetalBlossom(
+            activeTip.x,
+            activeTip.y + Math.sin(nowMs * 0.008) * 2,
+            clampNum(lineFontSize * 0.25, 4, 6.5),
+            nowMs * 0.006,
+            '#ffc2e7',
+            'rgba(255, 185, 228, 0.92)',
+            0.95
+          );
+          if (Math.random() < 0.55) {
+            addSparkle(
+              activeTip.x,
+              activeTip.y,
+              -0.25 - Math.random() * 0.5,
+              (Math.random() - 0.5) * 0.6,
+              Math.random() < 0.4
+            );
+          }
+        }
+      }
+
+      /**
+       * Renders "Developer : BaziGarr" centered inside the lower cloud bank (viewH * 0.885)
+       */
+      function drawDeveloperCredit(elapsedMs) {
+        if (!gateDismissed || elapsedMs < TIMELINE.creditStartMs) return;
+
+        const rawProg = clampNum((elapsedMs - TIMELINE.creditStartMs) / TIMELINE.creditRevealMs, 0, 1);
+        const progress = easeOutCubic(rawProg);
+        if (progress <= 0) return;
+
+        const fontSize = Math.round(clampNum(viewW * 0.036, 12.5, 16.5));
+        const fontSpec = '600 ' + fontSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+        measureCtx.font = fontSpec;
+        const textW = measureCtx.measureText(DEVELOPER_CREDIT).width || (fontSize * 11);
+        const bufW = Math.ceil(clampNum(textW + 32, 160, viewW * 0.92));
+        const bufH = Math.ceil(fontSize * 2.1);
+        const pixelW = Math.ceil(bufW * pixelRatio);
+        const pixelH = Math.ceil(bufH * pixelRatio);
+
+        if (creditCanvas.width !== pixelW || creditCanvas.height !== pixelH) {
+          creditCanvas.width = pixelW;
+          creditCanvas.height = pixelH;
+        }
+
+        creditCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        creditCtx.clearRect(0, 0, bufW, bufH);
+
+        creditCtx.save();
+        creditCtx.font = fontSpec;
+        creditCtx.textAlign = 'center';
+        creditCtx.textBaseline = 'middle';
+
+        creditCtx.shadowColor = 'rgba(255, 214, 152, 0.72)';
+        creditCtx.shadowBlur = 9;
+        creditCtx.fillStyle = 'rgba(255, 248, 232, 0.94)';
+        creditCtx.fillText(DEVELOPER_CREDIT, bufW * 0.5, bufH * 0.5);
+
+        if (progress < 1) {
+          const span = Math.min(bufW - 12, textW + 14);
+          const leftEdge = bufW * 0.5 - span * 0.5;
+          const revealX = leftEdge + span * progress;
+          const feather = Math.max(12, fontSize * 0.75);
+
+          creditCtx.globalCompositeOperation = 'destination-in';
+          const grad = creditCtx.createLinearGradient(
+            Math.max(0, revealX - feather), 0,
+            Math.min(bufW, revealX + 4), 0
+          );
+          grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          creditCtx.fillStyle = grad;
+          creditCtx.fillRect(0, 0, bufW, bufH);
+        }
+        creditCtx.restore();
+
+        const drawX = Math.round(viewW * 0.5 - bufW * 0.5);
+        const drawY = Math.round(viewH * 0.885 - bufH * 0.5);
+        ctx.drawImage(creditCanvas, drawX, drawY, bufW, bufH);
+      }
+
+      function stepBlossomsAndSparkles(dtScale, elapsedMs, nowMs) {
+        if (gateDismissed && elapsedMs > TIMELINE.terminalEndMs && blossoms.length < 34 && Math.random() < 0.25) {
+          addAmbientBlossom(
+            portraitBox.x + portraitBox.w * (0.1 + Math.random() * 0.8),
+            portraitBox.y + portraitBox.h * (0.15 + Math.random() * 0.75),
+            false
+          );
+        }
+
+        for (let i = blossoms.length - 1; i >= 0; i--) {
+          const b = blossoms[i];
+          b.x += (b.vx + Math.sin(nowMs * 0.0015 + i) * 0.2) * dtScale;
+          b.y += b.vy * dtScale;
+          b.angle += b.vAngle * dtScale;
+          b.alpha -= b.fadeRate * dtScale;
+
+          if (b.alpha <= 0.01) {
+            blossoms.splice(i, 1);
+            continue;
+          }
+
+          drawFivePetalBlossom(
+            b.x, b.y, b.radius, b.angle,
+            b.pinkPetal ? '#ffaddb' : '#ffffff',
+             b.pinkPetal ? 'rgba(255, 145, 210, 0.85)' : 'rgba(255, 255, 255, 0.85)',
+            b.alpha
+          );
+        }
+
+        for (let j = sparkles.length - 1; j >= 0; j--) {
+          const sp = sparkles[j];
+          sp.x += sp.vx * dtScale;
+          sp.y += (sp.vy - 0.15) * dtScale;
+          sp.angle += sp.vAngle * dtScale;
+          sp.alpha -= sp.fadeRate * dtScale;
+
+          if (sp.alpha <= 0.01) {
+            sparkles.splice(j, 1);
+            continue;
+          }
+
+          if (sp.asBlossom) {
+            drawFivePetalBlossom(
+              sp.x, sp.y, sp.size, sp.angle,
+              sp.pinkPetal ? '#ffa3da' : '#ffffff',
+              sp.pinkPetal ? 'rgba(255, 140, 205, 0.85)' : 'rgba(255, 255, 255, 0.9)',
+              sp.alpha
+            );
+          } else {
+            ctx.save();
+            ctx.globalAlpha = clampNum(sp.alpha, 0, 1);
+            ctx.fillStyle = '#fff7df';
+            ctx.shadowColor = 'rgba(255, 226, 175, 0.9)';
+            ctx.shadowBlur = 7;
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+
+      function renderFrame() {
+        try {
+          const nowEpoch = Date.now();
+          const dtMs = clampNum(nowEpoch - prevFrameTime, 1, 50);
+          prevFrameTime = nowEpoch;
+          const dtScale = dtMs / 16.67;
+          const elapsedMs = gateDismissed ? Math.max(0, nowEpoch - cycleStartTime) : 0;
+
+          if (gateDismissed && elapsedMs >= TIMELINE.terminalEndMs && !terminalFinished) {
+            finishTerminalNow();
+          }
+
+          drawNightSkyAndUpperClouds(nowEpoch);
+          drawPortraitWithBlossomEntrance(elapsedMs, nowEpoch, dtScale);
+          drawLowerCloudBank(nowEpoch);
+          drawCenteredNameReveal(elapsedMs, nowEpoch);
+          drawRomanticLinesBelowName(elapsedMs, nowEpoch);
+          drawDeveloperCredit(elapsedMs);
+          stepBlossomsAndSparkles(dtScale, elapsedMs, nowEpoch);
+
+          if (gateDismissed && elapsedMs > TIMELINE.notesStartMs + ROMANTIC_MESSAGES.length * TIMELINE.noteStaggerMs + 850) {
+            showTouchHintOnce();
+          }
+        } catch (_err) {
+          // Keep animation loop running smoothly
+        }
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      function replayAnimation() {
+        hintShownOnce = false;
+        touchHintPill.classList.remove('visible');
+        sparkles = [];
+        populateSkyAndClouds();
+        startMusicFromGate();
+        startTerminalIntro();
+      }
+
+      function emitPointerSparkles(clientX, clientY, count) {
+        for (let i = 0; i < count; i++) {
+          addSparkle(
+            clientX + (Math.random() - 0.5) * 14,
+            clientY + (Math.random() - 0.5) * 14,
+            (Math.random() - 0.5) * 1.1,
+            (Math.random() - 0.5) * 1.1,
+            Math.random() > 0.45
+          );
+        }
+      }
+
+      function evaluateSwipeOrSideTap(endX, endY, durationMs) {
+        if (!terminalFinished || slideRecords.length <= 1) return;
+        const dx = endX - gestureStartX;
+        const dy = endY - gestureStartY;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+
+        // Horizontal swipe/drag anywhere on sky or portrait
+        if (absDx > 32 && absDx > absDy * 0.8 && durationMs < 1200) {
+          suppressNextClickOnce = true;
+          if (dx < 0) {
+            switchToSlide(activeSlideIdx + 1, 1, false);
+          } else {
+            switchToSlide(activeSlideIdx - 1, -1, false);
+          }
+          return;
+        }
+
+        // Left/right tap on portrait box to step backward/forward
+        const inPortraitArea = (
+          endX >= portraitBox.x - 14 &&
+          endX <= portraitBox.x + portraitBox.w + 14 &&
+          endY >= portraitBox.y - 12 &&
+          endY <= portraitBox.y + portraitBox.h + 18
+        );
+        if (inPortraitArea && absDx < 16 && absDy < 16) {
+          const midX = portraitBox.x + portraitBox.w * 0.5;
+          if (endX >= midX) {
+            switchToSlide(activeSlideIdx + 1, 1, false);
+          } else {
+            switchToSlide(activeSlideIdx - 1, -1, false);
+          }
+        }
+      }
+
+      // Event listeners for music gate, resize, replay, sound toggle, tap-to-skip, swipe/tap, and sparkles
+      playMusicEnterBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        enterFromMusicGate();
+      });
+
+      window.addEventListener('resize', handleResize);
+
+      replayBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        replayAnimation();
+      });
+
+      soundToggleBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleMusicMute();
+      });
+
+      terminalOverlay.addEventListener('click', function () {
+        finishTerminalNow();
+      });
+
+      skyCanvas.addEventListener('click', function () {
+        if (suppressNextClickOnce) {
+          suppressNextClickOnce = false;
+        }
+      });
+
+      skyCanvas.addEventListener('pointermove', function (e) {
+        emitPointerSparkles(e.clientX, e.clientY, 2);
+      });
+
+      skyCanvas.addEventListener('pointerdown', function (e) {
+        pointerDownActive = true;
+        gestureStartX = e.clientX;
+        gestureStartY = e.clientY;
+        gestureStartAt = Date.now();
+        emitPointerSparkles(e.clientX, e.clientY, 4);
+      });
+
+      skyCanvas.addEventListener('pointerup', function (e) {
+        if (!pointerDownActive) return;
+        const dur = Date.now() - gestureStartAt;
+        pointerDownActive = false;
+        evaluateSwipeOrSideTap(e.clientX, e.clientY, dur);
+      });
+
+      skyCanvas.addEventListener('touchmove', function (e) {
+        if (e.touches && e.touches.length > 0) {
+          const t = e.touches[0];
+          emitPointerSparkles(t.clientX, t.clientY, 2);
+        }
+      }, { passive: true });
+
+      skyCanvas.addEventListener('touchstart', function (e) {
+        if (e.touches && e.touches.length > 0) {
+          const t = e.touches[0];
+          pointerDownActive = true;
+          gestureStartX = t.clientX;
+          gestureStartY = t.clientY;
+          gestureStartAt = Date.now();
+          emitPointerSparkles(t.clientX, t.clientY, 4);
+        }
+      }, { passive: true });
+
+      skyCanvas.addEventListener('touchend', function (e) {
+        if (!pointerDownActive) return;
+        const touch = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0] : null;
+        const dur = Date.now() - gestureStartAt;
+        pointerDownActive = false;
+        if (touch) {
+          evaluateSwipeOrSideTap(touch.clientX, touch.clientY, dur);
+        }
+      }, { passive: true });
+
+      // Initialize dots, viewport, audio element, 5 photo slides, and frame loop
+      buildGalleryDots();
+      handleResize();
+      syncSoundIcon();
+      ensureBgMusic();
+      beginPhotoLoad();
+      requestAnimationFrame(renderFrame);
+    })();
+  </script>
+</body>
+</html>
